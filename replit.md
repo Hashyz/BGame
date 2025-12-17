@@ -36,6 +36,10 @@ The game automation:
 ## Environment Variables
 - `MONGODB_URI` - MongoDB connection string (stored as secret)
 - `ADMIN_PASSWORD` - Password for login panel (stored as secret)
+- `GAME_PROJECT_ID` - Unity project ID (hidden from code)
+- `GAME_LEADERBOARD_URL` - Unity leaderboard API base URL
+- `GAME_ANALYTICS_URL` - Unity analytics API base URL
+- `GAME_ORIGIN_URL` - Game origin URL for headers
 
 ## Running the App
 The app runs on port 5000 using Streamlit:

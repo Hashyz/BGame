@@ -1,3 +1,4 @@
+import os
 import requests
 import random
 import uuid
@@ -5,6 +6,11 @@ import json
 import time
 from datetime import datetime, timedelta
 import pytz
+
+GAME_PROJECT_ID = os.environ.get("GAME_PROJECT_ID", "")
+GAME_LEADERBOARD_URL = os.environ.get("GAME_LEADERBOARD_URL", "")
+GAME_ANALYTICS_URL = os.environ.get("GAME_ANALYTICS_URL", "")
+GAME_ORIGIN_URL = os.environ.get("GAME_ORIGIN_URL", "")
 
 def transform_proxy_string(proxy_string, use_socks5=True):
     """Convert proxy string to requests-compatible format
@@ -133,14 +139,16 @@ def run_game(user_data, authorization, session_id, score_min, score_max, delay_m
         need_score = random.randint(score_min, score_max)
         log(f"Generated random score: {need_score}")
         
-        project_id = "0b108d7c-cc16-4442-861e-3c12c416a24b"
+        if not GAME_PROJECT_ID or not GAME_LEADERBOARD_URL or not GAME_ANALYTICS_URL or not GAME_ORIGIN_URL:
+            log("Error: Game URLs not configured. Check environment variables.")
+            return False, logs
         
         delay = random.uniform(delay_min, delay_max)
         log(f"Waiting {delay:.1f} seconds before starting...")
         time.sleep(delay)
         
         log("Step 1: Submitting score to leaderboard...")
-        score_url = f"https://leaderboards.services.api.unity.com/v1/projects/{project_id}/leaderboards/high-score/scores/players/{player_id}"
+        score_url = f"{GAME_LEADERBOARD_URL}/{GAME_PROJECT_ID}/leaderboards/high-score/scores/players/{player_id}"
         score_headers = {
             "Pragma": "no-cache",
             "Cache-Control": "no-cache",
@@ -148,8 +156,8 @@ def run_game(user_data, authorization, session_id, score_min, score_max, delay_m
             "User-Agent": user_agent,
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "Origin": "https://bspin.s3.eu-central-1.amazonaws.com",
-            "Referer": "https://bspin.s3.eu-central-1.amazonaws.com/",
+            "Origin": GAME_ORIGIN_URL,
+            "Referer": f"{GAME_ORIGIN_URL}/",
         }
         score_json = {"score": need_score}
         
@@ -168,7 +176,7 @@ def run_game(user_data, authorization, session_id, score_min, score_max, delay_m
         start_time = get_formatted_datetime()
         event_uuid = str(uuid.uuid4())
         
-        analytics_url = f"https://collect.analytics.unity3d.com/api/analytics/collect/v2/projects/{project_id}/environments/production"
+        analytics_url = f"{GAME_ANALYTICS_URL}/{GAME_PROJECT_ID}/environments/production"
         analytics_headers = {
             "Pragma": "no-cache",
             "Cache-Control": "no-cache",
@@ -178,8 +186,8 @@ def run_game(user_data, authorization, session_id, score_min, score_max, delay_m
             "X-Client-Id": "com.unity.services.analytics@5.0.1",
             "Pipl_export": "true",
             "Accept": "*/*",
-            "Origin": "https://bspin.s3.eu-central-1.amazonaws.com",
-            "Referer": "https://bspin.s3.eu-central-1.amazonaws.com/",
+            "Origin": GAME_ORIGIN_URL,
+            "Referer": f"{GAME_ORIGIN_URL}/",
         }
         
         start_json = {

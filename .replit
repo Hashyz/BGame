@@ -45,3 +45,11 @@ outputType = "webview"
 [[ports]]
 localPort = 5000
 externalPort = 80
+
+[userenv]
+
+[userenv.shared]
+GAME_PROJECT_ID = "0b108d7c-cc16-4442-861e-3c12c416a24b"
+GAME_LEADERBOARD_URL = "https://leaderboards.services.api.unity.com/v1/projects"
+GAME_ANALYTICS_URL = "https://collect.analytics.unity3d.com/api/analytics/collect/v2/projects"
+GAME_ORIGIN_URL = "https://bspin.s3.eu-central-1.amazonaws.com"
