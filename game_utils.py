@@ -6,20 +6,27 @@ import time
 from datetime import datetime, timedelta
 import pytz
 
-def transform_proxy_string(proxy_string):
-    """Convert proxy string to requests-compatible format"""
+def transform_proxy_string(proxy_string, use_socks5=True):
+    """Convert proxy string to requests-compatible format
+    
+    Args:
+        proxy_string: Format ip:port or ip:port:username:password
+        use_socks5: If True, use socks5 protocol (default). If False, use http.
+    """
     if not proxy_string:
         return None
     try:
         parts = proxy_string.split(':')
+        protocol = 'socks5' if use_socks5 else 'http'
+        
         if len(parts) == 4:
             ip, port, username, password = parts
-            proxy = f'http://{username}:{password}@{ip}:{port}'
+            proxy = f'{protocol}://{username}:{password}@{ip}:{port}'
             proxies = {'http': proxy, 'https': proxy}
             return proxies
         elif len(parts) == 2:
             ip, port = parts
-            proxy = f'http://{ip}:{port}'
+            proxy = f'{protocol}://{ip}:{port}'
             proxies = {'http': proxy, 'https': proxy}
             return proxies
         return None
