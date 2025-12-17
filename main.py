@@ -30,16 +30,23 @@ if "config" not in st.session_state:
 if page == "Dashboard":
     st.title("User Dashboard")
     
-    if st.button("Refresh Data"):
-        st.cache_resource.clear()
-        st.rerun()
+    col1, col2 = st.columns([1, 4])
+    with col1:
+        if st.button("Refresh Data"):
+            st.cache_resource.clear()
+            st.rerun()
     
     users = db.get_all_users()
     
     if users:
         st.success(f"Total Users: {len(users)}")
         
-        search = st.text_input("Search by User ID", "")
+        col1, col2 = st.columns([3, 1])
+        with col1:
+            search = st.text_input("Search by User ID", "")
+        with col2:
+            show_password = st.checkbox("Show Passwords", value=False)
+        
         if search:
             users = [u for u in users if search.lower() in str(u.get('User_ID', '')).lower()]
         
@@ -47,6 +54,10 @@ if page == "Dashboard":
             df = pd.DataFrame(users)
             if '_id' in df.columns:
                 df = df.drop('_id', axis=1)
+            
+            if 'Password' in df.columns and not show_password:
+                df['Password'] = '••••••••'
+            
             st.dataframe(df, use_container_width=True)
         else:
             st.warning("No users match your search.")
