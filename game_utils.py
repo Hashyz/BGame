@@ -59,6 +59,37 @@ def extract_session_id(input_string):
     except json.JSONDecodeError:
         return input_string.strip()
 
+def test_proxy(proxy_string, timeout=10):
+    """Test if a proxy is working by making a request to a test endpoint"""
+    if not proxy_string:
+        return False, "No proxy provided", None
+    
+    proxies = transform_proxy_string(proxy_string)
+    if not proxies:
+        return False, "Invalid proxy format", None
+    
+    try:
+        start_time = time.time()
+        response = requests.get(
+            "https://httpbin.org/ip",
+            proxies=proxies,
+            timeout=timeout
+        )
+        elapsed = round(time.time() - start_time, 2)
+        
+        if response.status_code == 200:
+            data = response.json()
+            ip = data.get("origin", "Unknown")
+            return True, f"Working (IP: {ip})", elapsed
+        else:
+            return False, f"Failed with status {response.status_code}", elapsed
+    except requests.exceptions.Timeout:
+        return False, "Connection timeout", None
+    except requests.exceptions.ProxyError as e:
+        return False, f"Proxy error: {str(e)[:50]}", None
+    except Exception as e:
+        return False, f"Error: {str(e)[:50]}", None
+
 def run_game(user_data, authorization, session_id, score_min, score_max, delay_min=3, delay_max=10, log_callback=None):
     """
     Run the game automation for a user

@@ -19,6 +19,7 @@ class MongoDB:
             if self.client.admin.command('ping')["ok"] == 1:
                 self.db = self.client["Bspin"]
                 self.collection = self.db["Users"]
+                self.logs_collection = self.db["GameLogs"]
                 return True
             return False
         except Exception as e:
@@ -97,6 +98,35 @@ class MongoDB:
                 return False, f"User {user_id} not found"
         except Exception as e:
             return False, f"Error deleting user: {e}"
+    
+    def add_game_log(self, log_data):
+        if not self._ensure_connected():
+            return False
+        try:
+            self.logs_collection.insert_one(log_data)
+            return True
+        except Exception as e:
+            return False
+    
+    def get_game_logs(self, limit=100):
+        if not self._ensure_connected():
+            return []
+        try:
+            logs = list(self.logs_collection.find({}).sort("timestamp", -1).limit(limit))
+            for log in logs:
+                log['_id'] = str(log['_id'])
+            return logs
+        except Exception as e:
+            return []
+    
+    def clear_game_logs(self):
+        if not self._ensure_connected():
+            return False
+        try:
+            self.logs_collection.delete_many({})
+            return True
+        except Exception as e:
+            return False
 
 @st.cache_resource
 def get_db_connection():

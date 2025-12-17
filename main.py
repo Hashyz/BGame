@@ -1,7 +1,9 @@
+import os
 import streamlit as st
 import pandas as pd
+from datetime import datetime
 from db_helper import get_db_connection
-from game_utils import run_game, extract_session_id
+from game_utils import run_game, extract_session_id, test_proxy
 
 st.set_page_config(
     page_title="User Management",
@@ -9,8 +11,32 @@ st.set_page_config(
     layout="wide"
 )
 
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
+
+if "authenticated" not in st.session_state:
+    st.session_state.authenticated = False
+
+if not st.session_state.authenticated:
+    st.title("Login")
+    st.markdown("---")
+    
+    password = st.text_input("Enter Password", type="password")
+    
+    if st.button("Login", type="primary"):
+        if password == ADMIN_PASSWORD:
+            st.session_state.authenticated = True
+            st.rerun()
+        else:
+            st.error("Incorrect password")
+    
+    st.stop()
+
 st.sidebar.title("Navigation")
-page = st.sidebar.radio("Go to", ["Dashboard", "Add User", "Edit User", "Delete User", "Config", "Play Game"])
+page = st.sidebar.radio("Go to", ["Dashboard", "Add User", "Edit User", "Delete User", "Config", "Play Game", "History", "Proxy Tester"])
+
+if st.sidebar.button("Logout"):
+    st.session_state.authenticated = False
+    st.rerun()
 
 db = get_db_connection()
 
@@ -285,10 +311,127 @@ elif page == "Play Game":
                                 log_callback=log_callback
                             )
                         
+                        score_from_logs = None
+                        for log in final_logs:
+                            if "Generated random score:" in log:
+                                try:
+                                    score_from_logs = int(log.split(":")[-1].strip())
+                                except:
+                                    pass
+                        
+                        log_entry = {
+                            "timestamp": datetime.now(),
+                            "user_id": selected_user_id,
+                            "success": success,
+                            "score": score_from_logs,
+                            "logs": final_logs
+                        }
+                        db.add_game_log(log_entry)
+                        
                         if success:
                             st.success("Game completed successfully!")
                         else:
                             st.error("Game failed. Check logs above.")
 
+elif page == "History":
+    st.title("Game History")
+    
+    col1, col2 = st.columns([4, 1])
+    with col1:
+        limit = st.selectbox("Show last", [25, 50, 100, 200], index=0)
+    with col2:
+        if st.button("Clear All Logs"):
+            if db.clear_game_logs():
+                st.success("Logs cleared!")
+                st.rerun()
+    
+    logs = db.get_game_logs(limit=limit)
+    
+    if logs:
+        st.success(f"Showing {len(logs)} records")
+        
+        for log in logs:
+            status = "Success" if log.get("success") else "Failed"
+            status_color = "green" if log.get("success") else "red"
+            timestamp = log.get("timestamp", "Unknown")
+            user_id = log.get("user_id", "Unknown")
+            score = log.get("score", "N/A")
+            
+            with st.expander(f"[{timestamp}] {user_id} - Score: {score} - :{status_color}[{status}]"):
+                detailed_logs = log.get("logs", [])
+                if detailed_logs:
+                    st.code("\n".join(detailed_logs))
+                else:
+                    st.info("No detailed logs available")
+    else:
+        st.info("No game history found. Run some games first!")
+
+elif page == "Proxy Tester":
+    st.title("Proxy Tester")
+    
+    st.info("Test if proxies are working before running games")
+    
+    tab1, tab2 = st.tabs(["Test Single Proxy", "Test All User Proxies"])
+    
+    with tab1:
+        proxy_input = st.text_input("Proxy String", placeholder="ip:port:username:password")
+        
+        if st.button("Test Proxy", type="primary"):
+            if not proxy_input:
+                st.error("Please enter a proxy string")
+            else:
+                with st.spinner("Testing proxy..."):
+                    success, message, elapsed = test_proxy(proxy_input)
+                
+                if success:
+                    st.success(f"{message} - Response time: {elapsed}s")
+                else:
+                    st.error(message)
+    
+    with tab2:
+        users = db.get_all_users()
+        users_with_proxy = [u for u in users if u.get("Proxy")]
+        
+        st.write(f"Found {len(users_with_proxy)} users with proxies")
+        
+        if st.button("Test All Proxies", type="primary"):
+            if not users_with_proxy:
+                st.warning("No users with proxies found")
+            else:
+                results = []
+                progress = st.progress(0)
+                status_text = st.empty()
+                
+                for i, user in enumerate(users_with_proxy):
+                    user_id = user.get("User_ID", "Unknown")
+                    proxy = user.get("Proxy", "")
+                    
+                    status_text.text(f"Testing {user_id}...")
+                    success, message, elapsed = test_proxy(proxy, timeout=15)
+                    
+                    results.append({
+                        "User_ID": user_id,
+                        "Proxy": proxy[:30] + "..." if len(proxy) > 30 else proxy,
+                        "Status": "Working" if success else "Failed",
+                        "Details": message,
+                        "Response Time": f"{elapsed}s" if elapsed else "N/A"
+                    })
+                    
+                    progress.progress((i + 1) / len(users_with_proxy))
+                
+                status_text.empty()
+                progress.empty()
+                
+                df = pd.DataFrame(results)
+                
+                working = len([r for r in results if r["Status"] == "Working"])
+                failed = len(results) - working
+                
+                col1, col2 = st.columns(2)
+                col1.metric("Working", working, delta_color="normal")
+                col2.metric("Failed", failed, delta_color="inverse")
+                
+                st.dataframe(df, use_container_width=True)
+
 st.sidebar.divider()
-st.sidebar.caption("User Management System v2.0")
+st.sidebar.caption("User Management System v3.0")
