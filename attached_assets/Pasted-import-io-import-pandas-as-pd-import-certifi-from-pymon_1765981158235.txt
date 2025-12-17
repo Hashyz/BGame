@@ -1,0 +1,98 @@
+import io
+import pandas as pd
+import certifi
+from pymongo import MongoClient
+from datetime import datetime, timedelta
+import pytz
+import uuid
+import requests
+import random
+import json
+ca = certifi.where()
+
+class MonGo:
+    def __init__(self):
+        self.mongoDb = "mongodb+srv://dollarsproj:121219@dollar.kzpd4ey.mongodb.net/?retryWrites=true&w=majority"
+        self.connectDB()
+
+    def connectDB(self):
+        client = MongoClient(self.mongoDb, tlsCAFile=ca)
+        if client.admin.command('ping')["ok"] != 1:
+            print("Db Error")
+            return 0
+        else:
+            self.mydb = client["Bspin"]
+            self.mycolPosition = self.mydb["Users"]
+            return 1
+
+    def insert_if_not_exists(self, df):
+        for index, row in df.iterrows():
+            user_id = row['User_ID']
+            if self.mycolPosition.count_documents({"User_ID": user_id}) == 0:
+                user_data = row.to_dict()
+                self.mycolPosition.insert_one(user_data)
+                print(f"Inserted User_ID: {user_id}")
+            else:
+                print(f"User_ID {user_id} already exists")
+    def delete_user_by_id(self, user_id):
+        result = self.mycolPosition.delete_one({"User_ID": user_id})
+        if result.deleted_count == 1:
+            print(f"User_ID {user_id} deleted successfully.")
+        else:
+            print(f"User_ID {user_id} not found.")
+
+mon = MonGo()
+
+def transform_proxy_string(proxy_string):
+  try:
+    ip, port, username, password = proxy_string.split(':')
+    # ip, port = ip_port.split('.', 3)  # Split into 4 parts at most, preserving remaining dots in IP
+    # ip = f"{ip}.{'.'.join(port[:-1])}" # Rejoin remaining parts for full IP address
+    # port = port[-1]
+    port = 12323
+      
+    proxy = f'http://{username}:{password}@{ip}:{port}'
+    proxies = {'http': proxy, 'https': proxy}
+    return proxies
+  except ValueError:
+    return None
+
+def get_formatted_datetime():
+    # Define the time zone
+    time_zone = pytz.timezone("Asia/Yangon")  # Myanmar time zone which is +06:30
+    # Get the current time in the specified time zone
+    now = datetime.now(time_zone)
+    # Format the datetime string
+    formatted_datetime = now.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3] + " +06:30"
+    return formatted_datetime
+
+def generate_added_seconds(seconds_to_add=100):
+    # Define the time zone
+    time_zone = pytz.timezone("Asia/Yangon")  # Myanmar time zone which is +06:30
+    # Get the current time in the specified time zone
+    now = datetime.now(time_zone)
+    # Add the specified number of seconds to the current time
+    future_time = now + timedelta(seconds=seconds_to_add)
+    # Format the datetime string
+    formatted_datetime = future_time.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3] + " +06:30"
+    # Include the event UUID in the output string
+    return formatted_datetime
+
+def extract_session_id(input_string):
+    try:
+        data = json.loads(input_string)
+
+        if isinstance(data, dict) and "eventList" in data and isinstance(data["eventList"], list):
+            for event in data["eventList"]:
+                if isinstance(event, dict) and "sessionID" in event:
+                    return event["sessionID"]
+            else:
+                return None  # No sessionID found in eventList
+
+        elif isinstance(data, dict) and "sessionID" in data:
+            return data["sessionID"]
+        else:
+            return None  # Invalid JSON format
+
+    except json.JSONDecodeError:
+        return input_string  # Treat as a plain string if JSON parsing fails
