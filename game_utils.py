@@ -87,6 +87,8 @@ def test_proxy(proxy_string, timeout=10):
         return False, "Connection timeout", None
     except requests.exceptions.ProxyError as e:
         return False, f"Proxy error: {str(e)[:50]}", None
+    except requests.exceptions.ConnectionError as e:
+        return False, f"Connection failed: {str(e)[:50]}", None
     except Exception as e:
         return False, f"Error: {str(e)[:50]}", None
 
@@ -224,6 +226,12 @@ def run_game(user_data, authorization, session_id, score_min, score_max, delay_m
         log(f"Game completed successfully! Score: {need_score}")
         return True, logs
         
+    except requests.exceptions.ConnectionError as e:
+        log(f"Connection error: Remote server disconnected. Try again or check proxy.")
+        return False, logs
+    except requests.exceptions.Timeout:
+        log(f"Request timed out. Server may be slow or proxy unresponsive.")
+        return False, logs
     except Exception as e:
         log(f"Error: {str(e)}")
         return False, logs
