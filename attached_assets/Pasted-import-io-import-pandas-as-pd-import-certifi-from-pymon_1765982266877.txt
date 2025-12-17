@@ -1,0 +1,102 @@
+import io
+import pandas as pd
+import certifi
+from pymongo import MongoClient
+
+ca = certifi.where()
+
+
+class MonGo:
+
+    def __init__(self):
+        # Fixed connection string - use the cluster hostname, not the shard-specific hostname
+        # Original broken: "mongodb+srv://dollarsproj:121219@ac-27m5h1a-shard-00-00.kzpd4ey.mongodb.net/?retryWrites=true&w=majority"
+        # The mongodb+srv:// protocol requires the cluster hostname for DNS SRV lookup
+        self.mongoDb = "mongodb+srv://dollarsproj:121219@dollar.kzpd4ey.mongodb.net/?retryWrites=true&w=majority"
+
+        self.connectDB()
+
+    def connectDB(self):
+        client = MongoClient(self.mongoDb, tlsCAFile=ca)
+        if client.admin.command('ping')["ok"] != 1:
+            print("Db Error")
+            return 0
+        else:
+            print("Successfully connected to MongoDB!")
+            self.mydb = client["Bspin"]
+            self.mycolPosition = self.mydb["Users"]
+            return 1
+
+    def insert_if_not_exists(self, df):
+        for index, row in df.iterrows():
+            user_id = row['User_ID']
+            if self.mycolPosition.count_documents({"User_ID": user_id}) == 0:
+                user_data = row.to_dict()
+                self.mycolPosition.insert_one(user_data)
+                print(f"Inserted User_ID: {user_id}")
+            else:
+                print(f"User_ID {user_id} already exists")
+
+    def delete_user_by_id(self, user_id):
+        result = self.mycolPosition.delete_one({"User_ID": user_id})
+        if result.deleted_count == 1:
+            print(f"User_ID {user_id} deleted successfully.")
+        else:
+            print(f"User_ID {user_id} not found.")
+
+    def update_proxy_by_user_id(self, user_id, new_proxy):
+        try:
+            result = self.mycolPosition.update_one(
+                {"User_ID": user_id}, {"$set": {
+                    "Proxy": new_proxy
+                }})
+            if result.modified_count == 1:
+                print(f"Proxy for User_ID {user_id} updated to {new_proxy}.")
+            elif result.matched_count == 0:
+                print(f"User_ID {user_id} not found.")
+            else:
+                print(f"Proxy for User_ID {user_id} already is {new_proxy}.")
+
+        except Exception as e:
+            print(f"Error updating proxy: {e}")
+
+    def update_data_by_user_id(self, user_id, parameter, new_value):
+        try:
+            result = self.mycolPosition.update_one(
+                {"User_ID": user_id}, {"$set": {
+                    parameter: new_value
+                }})
+
+            if result.modified_count == 1:
+                print(
+                    f"{parameter} for User_ID {user_id} updated to {new_value}."
+                )
+            elif result.matched_count == 0:
+                print(f"User_ID {user_id} not found.")
+            else:
+                print(
+                    f"{parameter} for User_ID {user_id} already is {new_value}."
+                )
+
+        except Exception as e:
+            print(f"Error updating {parameter}: {e}")
+
+    def get_data_by_user_id(self, user_id):
+        try:
+            user_data = self.mycolPosition.find_one({"User_ID": user_id})
+            if user_data:
+                if '_id' in user_data:
+                    user_data['_id'] = str(user_data['_id'])
+                return user_data
+            else:
+                print(f"User_ID {user_id} not found.")
+                return None
+        except Exception as e:
+            print(f"Error getting data: {e}")
+            return None
+
+
+if __name__ == "__main__":
+    print("Testing MongoDB connection...")
+    mon = MonGo()
+    print("Connection test complete!")

@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 from db_helper import get_db_connection
+from game_utils import run_game, extract_session_id
 
 st.set_page_config(
     page_title="User Management",
@@ -9,7 +10,7 @@ st.set_page_config(
 )
 
 st.sidebar.title("Navigation")
-page = st.sidebar.radio("Go to", ["Dashboard", "Add User", "Edit User", "Delete User"])
+page = st.sidebar.radio("Go to", ["Dashboard", "Add User", "Edit User", "Delete User", "Config", "Play Game"])
 
 db = get_db_connection()
 
@@ -17,6 +18,14 @@ if db is None:
     st.error("MongoDB connection not configured. Please add MONGODB_URI to your secrets.")
     st.info("Go to Secrets tab and add: MONGODB_URI = your_mongodb_connection_string")
     st.stop()
+
+if "config" not in st.session_state:
+    st.session_state.config = {
+        "score_min": 2100,
+        "score_max": 3500,
+        "delay_min": 3,
+        "delay_max": 10
+    }
 
 if page == "Dashboard":
     st.title("User Dashboard")
@@ -153,5 +162,122 @@ elif page == "Delete User":
         else:
             st.warning(f"User {user_id} not found")
 
+elif page == "Config":
+    st.title("Game Configuration")
+    
+    st.subheader("Score Settings")
+    col1, col2 = st.columns(2)
+    with col1:
+        score_min = st.number_input("Score Range Min", min_value=0, max_value=10000, 
+                                     value=st.session_state.config["score_min"])
+    with col2:
+        score_max = st.number_input("Score Range Max", min_value=0, max_value=10000,
+                                     value=st.session_state.config["score_max"])
+    
+    st.subheader("Delay Settings (Safety)")
+    st.info("Random delay between actions to avoid detection")
+    col1, col2 = st.columns(2)
+    with col1:
+        delay_min = st.number_input("Min Delay (seconds)", min_value=1, max_value=60,
+                                     value=st.session_state.config["delay_min"])
+    with col2:
+        delay_max = st.number_input("Max Delay (seconds)", min_value=1, max_value=120,
+                                     value=st.session_state.config["delay_max"])
+    
+    if st.button("Save Configuration", type="primary"):
+        if score_min > score_max:
+            st.error("Score Min cannot be greater than Score Max")
+        elif delay_min > delay_max:
+            st.error("Delay Min cannot be greater than Delay Max")
+        else:
+            st.session_state.config = {
+                "score_min": score_min,
+                "score_max": score_max,
+                "delay_min": delay_min,
+                "delay_max": delay_max
+            }
+            st.success("Configuration saved!")
+    
+    st.divider()
+    st.subheader("Current Configuration")
+    st.json(st.session_state.config)
+
+elif page == "Play Game":
+    st.title("Play Game")
+    
+    st.subheader("Current Config")
+    col1, col2, col3, col4 = st.columns(4)
+    col1.metric("Score Min", st.session_state.config["score_min"])
+    col2.metric("Score Max", st.session_state.config["score_max"])
+    col3.metric("Delay Min", f"{st.session_state.config['delay_min']}s")
+    col4.metric("Delay Max", f"{st.session_state.config['delay_max']}s")
+    
+    st.divider()
+    
+    users = db.get_all_users()
+    user_ids = [u.get("User_ID", "") for u in users if u.get("User_ID")]
+    
+    if not user_ids:
+        st.warning("No users found. Please add users first.")
+        st.stop()
+    
+    selected_user_id = st.selectbox("Select User", user_ids)
+    
+    if selected_user_id:
+        user_data = db.get_user_by_id(selected_user_id)
+        
+        if user_data:
+            with st.expander("User Details"):
+                st.write(f"**Player ID:** {user_data.get('Player_ID', 'N/A')}")
+                st.write(f"**In-Game User ID:** {user_data.get('inGameUser_id', 'N/A')}")
+                st.write(f"**Proxy:** {user_data.get('Proxy', 'N/A')}")
+            
+            st.divider()
+            
+            authorization = st.text_input("Authorization Token (Bearer)", 
+                                           help="The in-game cookies token",
+                                           type="password")
+            
+            session_input = st.text_area("Analytics Session ID", 
+                                          help="Can be a plain string or JSON with sessionID",
+                                          height=100)
+            
+            if st.button("Run Game", type="primary"):
+                if not authorization:
+                    st.error("Authorization token is required")
+                elif not session_input:
+                    st.error("Session ID is required")
+                else:
+                    session_id = extract_session_id(session_input)
+                    
+                    if not session_id:
+                        st.error("Could not extract session ID from input")
+                    else:
+                        st.info(f"Using Session ID: {session_id}")
+                        
+                        log_container = st.empty()
+                        logs = []
+                        
+                        def log_callback(msg):
+                            logs.append(msg)
+                            log_container.code("\n".join(logs))
+                        
+                        with st.spinner("Running game..."):
+                            success, final_logs = run_game(
+                                user_data=user_data,
+                                authorization=authorization,
+                                session_id=session_id,
+                                score_min=st.session_state.config["score_min"],
+                                score_max=st.session_state.config["score_max"],
+                                delay_min=st.session_state.config["delay_min"],
+                                delay_max=st.session_state.config["delay_max"],
+                                log_callback=log_callback
+                            )
+                        
+                        if success:
+                            st.success("Game completed successfully!")
+                        else:
+                            st.error("Game failed. Check logs above.")
+
 st.sidebar.divider()
-st.sidebar.caption("User Management System v1.0")
+st.sidebar.caption("User Management System v2.0")
