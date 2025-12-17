@@ -11,7 +11,12 @@ st.set_page_config(
     layout="wide"
 )
 
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD")
+
+if not ADMIN_PASSWORD:
+    st.error("ADMIN_PASSWORD not configured!")
+    st.info("Go to Secrets tab and add: ADMIN_PASSWORD = your_secure_password")
+    st.stop()
 
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
