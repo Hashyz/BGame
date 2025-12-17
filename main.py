@@ -272,12 +272,7 @@ elif page == "Play Game":
             with st.expander("User Details"):
                 st.write(f"**Player ID:** {user_data.get('Player_ID', 'N/A')}")
                 st.write(f"**In-Game User ID:** {user_data.get('inGameUser_id', 'N/A')}")
-                proxy_val = user_data.get('Proxy', 'N/A')
-                if proxy_val and proxy_val != 'N/A':
-                    masked_proxy = proxy_val[:8] + '*' * (len(proxy_val) - 12) + proxy_val[-4:] if len(proxy_val) > 12 else '****'
-                    st.write(f"**Proxy:** {masked_proxy}")
-                else:
-                    st.write("**Proxy:** N/A")
+                st.write(f"**Proxy:** {user_data.get('Proxy', 'N/A')}")
             
             st.divider()
             
@@ -285,9 +280,9 @@ elif page == "Play Game":
                                            help="The in-game cookies token",
                                            type="password")
             
-            session_input = st.text_input("Analytics Session ID", 
+            session_input = st.text_area("Analytics Session ID", 
                                           help="Can be a plain string or JSON with sessionID",
-                                          type="password")
+                                          height=100)
             
             if st.button("Run Game", type="primary"):
                 if not authorization:
