@@ -1,3 +1,4 @@
+import os
 import certifi
 from pymongo import MongoClient
 import streamlit as st
@@ -10,8 +11,9 @@ class MongoDB:
         self.client = None
         self.db = None
         self.collection = None
+        self._connect()
         
-    def connect(self):
+    def _connect(self):
         try:
             self.client = MongoClient(self.connection_string, tlsCAFile=ca)
             if self.client.admin.command('ping')["ok"] == 1:
@@ -23,7 +25,15 @@ class MongoDB:
             st.error(f"Connection error: {e}")
             return False
     
+    def _ensure_connected(self):
+        if self.collection is None:
+            self._connect()
+        return self.collection is not None
+    
     def get_all_users(self):
+        if not self._ensure_connected():
+            st.error("Database connection not available")
+            return []
         try:
             users = list(self.collection.find({}))
             for user in users:
@@ -34,6 +44,9 @@ class MongoDB:
             return []
     
     def get_user_by_id(self, user_id):
+        if not self._ensure_connected():
+            st.error("Database connection not available")
+            return None
         try:
             user = self.collection.find_one({"User_ID": user_id})
             if user:
@@ -44,6 +57,8 @@ class MongoDB:
             return None
     
     def insert_user(self, user_data):
+        if not self._ensure_connected():
+            return False, "Database connection not available"
         try:
             user_id = user_data.get('User_ID')
             if self.collection.count_documents({"User_ID": user_id}) == 0:
@@ -55,6 +70,8 @@ class MongoDB:
             return False, f"Error inserting user: {e}"
     
     def update_user(self, user_id, update_data):
+        if not self._ensure_connected():
+            return False, "Database connection not available"
         try:
             result = self.collection.update_one(
                 {"User_ID": user_id},
@@ -70,6 +87,8 @@ class MongoDB:
             return False, f"Error updating user: {e}"
     
     def delete_user(self, user_id):
+        if not self._ensure_connected():
+            return False, "Database connection not available"
         try:
             result = self.collection.delete_one({"User_ID": user_id})
             if result.deleted_count == 1:
@@ -81,10 +100,10 @@ class MongoDB:
 
 @st.cache_resource
 def get_db_connection():
-    connection_string = st.secrets.get("MONGODB_URI", "")
+    connection_string = os.environ.get("MONGODB_URI", "")
     if not connection_string:
         return None
     db = MongoDB(connection_string)
-    if db.connect():
+    if db.collection is not None:
         return db
     return None
